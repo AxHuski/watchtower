@@ -4,6 +4,8 @@
 
 WATCHTOWER is a terminal-style crypto market monitor built for high-signal visual awareness.
 
+WATCHTOWER was originally designed to be a personal, aesthetically pleasing, and functional terminal for my office. 
+
 It combines a live Textual/Rich interface, Kraken market data, ranked movers, watchlists, and optional local LLM integration to create a system that feels more like an operator console than a typical dashboard.
 
 ---
