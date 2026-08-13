@@ -90,8 +90,6 @@ pip install -r requirements.txt
 python watchtower.py
 ```
 
-Replace `watchtower.py` with your actual entrypoint if different.
-
 ---
 
 ## Controls
@@ -161,9 +159,9 @@ This integration is deliberately one-way: WATCHTOWER only reads the snapshot. WR
 events do not enter WATCHTOWER's BUY/SELL alert queue, and Ollama cannot send instructions back to
 WRAITH.
 
-For the complete two-repository Windows setup, follow the deployment guide in the separate
-[WRAITH repository](https://github.com/AxHuski/wraith-v3/blob/main/DEPLOYMENT.md). Convenience
-scripts are also available locally:
+For a sibling-repository Windows setup, keep WRAITH and WATCHTOWER in separate directories.
+WRAITH is currently private, so its WRAITH-specific deployment and scheduler guide is available
+only to authorized repository users. WATCHTOWER convenience scripts are available locally:
 
 ```powershell
 .\scripts\install.ps1
