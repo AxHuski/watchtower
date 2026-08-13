@@ -18,6 +18,7 @@ It combines a live Textual/Rich interface, Kraken market data, ranked movers, wa
 * Watchlist-focused monitoring
 * Volatility + momentum awareness
 * Event-style signal surfacing
+* Read-only WRAITH operational status panel (optional)
 * ASCII / terminal-native visuals
 * Optional local LLM integration (Ollama)
 * Keyboard-driven workflow
@@ -125,6 +126,48 @@ Default host:
 
 ```
 http://127.0.0.1:11434
+```
+
+---
+
+## Optional: WRAITH operations panel
+
+WATCHTOWER can display a WRAITH Phase 7 through Phase 10 snapshot in a separate operational panel.
+Set the snapshot path before launching:
+
+macOS / Linux:
+
+```bash
+export WATCHTOWER_WRAITH_STATUS=/absolute/path/to/wraith-v3/reports/phase10_watchtower/snapshot.json
+python watchtower.py
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:WATCHTOWER_WRAITH_STATUS = "C:\absolute\path\to\wraith-v3\reports\phase10_watchtower\snapshot.json"
+python watchtower.py
+```
+
+The adapter polls every five seconds, verifies the file's schema and content hash, and marks a
+missed 20-minute heartbeat as `STRONG`. It rejects snapshots that claim exchange authentication,
+order submission, WRAITH mutation, or non-advisory LLM control.
+
+The snapshot committed with the Phase 10 release is historical evidence and has expired. Until
+an operator runs WRAITH's `monitor-once` command (or `scripts\refresh-status.ps1` on Windows), the
+correct panel state is `snapshot_stale`, not a live `blocked_phase5` heartbeat.
+
+This integration is deliberately one-way: WATCHTOWER only reads the snapshot. WRAITH operational
+events do not enter WATCHTOWER's BUY/SELL alert queue, and Ollama cannot send instructions back to
+WRAITH.
+
+For the complete two-repository Windows setup, follow the deployment guide in the separate
+[WRAITH repository](https://github.com/AxHuski/wraith-v3/blob/main/DEPLOYMENT.md). Convenience
+scripts are also available locally:
+
+```powershell
+.\scripts\install.ps1
+.\scripts\start-with-wraith.ps1 -WraithRoot "C:\TradingBots\wraith-v3"
 ```
 
 ---

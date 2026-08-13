@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import statistics
 import time
 from collections import deque
@@ -23,6 +24,8 @@ from textual.reactive import reactive
 from textual.screen import ModalScreen
 from textual.widgets import Footer, Static, Input, RichLog
 
+from wraith_bridge import WraithSnapshotReader, WraithStatusView
+
 
 # ==========================
 # CONFIG
@@ -35,6 +38,8 @@ EXCHANGE_TAG = "KRAKEN-ONLY"
 UPDATE_UI_EVERY_SEC = 1.0
 REST_POLL_EVERY_SEC = 6.0
 WS_RECONNECT_SEC = 3.0
+WRAITH_POLL_EVERY_SEC = 5.0
+WRAITH_STATUS_PATH = os.environ.get("WATCHTOWER_WRAITH_STATUS", "").strip()
 
 # Ranking stability
 SORT_RECALC_SEC = 3.0
@@ -734,6 +739,9 @@ class WatchtowerApp(App):
         super().__init__()
         self.feed = KrakenFeed(WATCHLIST)
         self.ollama = OllamaClient(OLLAMA_HOST)
+        self.wraith_reader = WraithSnapshotReader(WRAITH_STATUS_PATH)
+        self.wraith_status: WraithStatusView = self.wraith_reader.read()
+        self._last_wraith_fingerprint = ""
 
         self.events: Deque[str] = deque(maxlen=500)
 
@@ -751,6 +759,7 @@ class WatchtowerApp(App):
         self._poll_task: Optional[asyncio.Task] = None
         self._llm_task: Optional[asyncio.Task] = None
         self._huski_task: Optional[asyncio.Task] = None
+        self._wraith_task: Optional[asyncio.Task] = None
 
         self._locked = False
         self.selected_symbol: Optional[str] = WATCHLIST[0] if WATCHLIST else None
@@ -820,11 +829,19 @@ class WatchtowerApp(App):
         self._poll_task = asyncio.create_task(self.rest_poll_fallback_loop())
         self._llm_task = asyncio.create_task(self.llm_loop())
         self._huski_task = asyncio.create_task(self.huski_loop())
+        self._wraith_task = asyncio.create_task(self.wraith_loop())
 
-        self.push_event_sync("SYSTEM: loops started (ui/ws/rest/llm/huski)")
+        self.push_event_sync("SYSTEM: loops started (ui/ws/rest/llm/huski/wraith)")
 
     async def on_unmount(self):
-        for t in (self._ui_task, self._ws_task, self._poll_task, self._llm_task, self._huski_task):
+        for t in (
+            self._ui_task,
+            self._ws_task,
+            self._poll_task,
+            self._llm_task,
+            self._huski_task,
+            self._wraith_task,
+        ):
             if t:
                 t.cancel()
         await self.feed.aclose()
@@ -849,6 +866,7 @@ class WatchtowerApp(App):
         self.focus_box = Box("Focus (compact + meters + multi-TF)", "green")
 
         # Right column: clear hierarchy (Phase 1)
+        self.wraith_box = Box("WRAITH (read-only operations)", BORDER_INFO)
         self.llm_action_box = Box("LLM Action Console (IMPORTANT)", BORDER_IMPORTANT)
         self.alerts_box = Box("Alerts (BUY/SELL only)", BORDER_ALERT)
         self.pulse_box = Box("Pulse (regime + breadth)", BORDER_MARKET)
@@ -862,6 +880,7 @@ class WatchtowerApp(App):
                 Vertical(self.watch_box, self.research_box, id="col_left", classes="col"),
                 Vertical(self.discovery_box, self.focus_box, self.new_box, self.heatmap_box, id="col_mid", classes="col"),
                 Vertical(
+                    self.wraith_box,
                     self.llm_action_box,
                     self.alerts_box,
                     self.pulse_box,
@@ -987,6 +1006,25 @@ class WatchtowerApp(App):
     # ==========================
     # Loops
     # ==========================
+
+    async def wraith_loop(self):
+        while True:
+            try:
+                status = self.wraith_reader.read()
+                self.wraith_status = status
+                if status.fingerprint != self._last_wraith_fingerprint:
+                    self._last_wraith_fingerprint = status.fingerprint
+                    await self.push_event(
+                        f"WRAITH[{status.severity}]: {status.status} — {status.reason}"
+                    )
+                await asyncio.sleep(WRAITH_POLL_EVERY_SEC)
+            except asyncio.CancelledError:
+                return
+            except Exception as e:
+                await self.push_event(
+                    f"WARN: WRAITH bridge error: {type(e).__name__} {e}"
+                )
+                await asyncio.sleep(WRAITH_POLL_EVERY_SEC)
 
     async def rest_poll_fallback_loop(self):
         while True:
@@ -1376,6 +1414,7 @@ class WatchtowerApp(App):
     def render_all(self, full: bool = True):
         self.render_header()
         self.render_huski()
+        self.render_wraith()
         self.render_event_feed()
 
         if not full:
@@ -1391,6 +1430,7 @@ class WatchtowerApp(App):
             ("new_s30m", self.render_new_s30m),
             ("heatmap", self.render_heatmap),
             ("research", self.render_research_bay),
+            ("wraith", self.render_wraith),
             ("pulse", self.render_pulse),
             ("alerts", self.render_alerts),
             ("llm_panels", self.render_llm_panels),
@@ -2049,6 +2089,57 @@ class WatchtowerApp(App):
 
         self.pulse_box.update_content(Group(l0, l1, l2, l3, l4))
 
+    def render_wraith(self):
+        status = self.wraith_status
+        if status.severity == "STRONG":
+            self.wraith_box.border_style = BORDER_ALERT
+            status_style = "bold red"
+        elif status.status == "not_configured":
+            self.wraith_box.border_style = BORDER_INFO
+            status_style = "dim"
+        else:
+            self.wraith_box.border_style = BORDER_MARKET
+            status_style = "bold cyan"
+
+        line0 = Text("STATUS: ", style="bright_black")
+        line0.append(status.status.replace("_", " ").upper(), style=status_style)
+
+        line1 = Text("Gate: ", style="dim")
+        if status.ready_for_paper is None:
+            line1.append("unknown", style="dim")
+        else:
+            line1.append(
+                "READY" if status.ready_for_paper else "BLOCKED",
+                style="green" if status.ready_for_paper else "bold red",
+            )
+        line1.append(f"  Market: {status.market_status}", style="dim")
+
+        line2 = Text(f"Paper: {status.paper_status}", style="dim")
+        if status.operational_gate:
+            line2.append(f"  Op gate: {status.operational_gate}", style="cyan")
+
+        lines = [line0, line1, line2]
+        if status.regime or status.risk_state:
+            line3 = Text("Decision: ", style="dim")
+            line3.append(status.regime or "unknown", style="magenta")
+            line3.append(f" / {status.risk_state or 'unknown'}", style="yellow")
+            if status.target_btc and status.target_eth and status.target_cash:
+                line3.append(
+                    f"  B/E/C {status.target_btc}/{status.target_eth}/{status.target_cash}",
+                    style="bright_black",
+                )
+            lines.append(line3)
+
+        if status.generated_at:
+            lines.append(Text(f"Heartbeat: {status.generated_at}", style="bright_black"))
+
+        for alert in status.alerts[:2]:
+            alert_style = "bold red" if alert.severity == "STRONG" else "yellow"
+            lines.append(Text(f"{alert.severity} {alert.code}: {alert.title}", style=alert_style))
+
+        lines.append(Text(status.reason[:180], style="white" if status.severity == "STRONG" else "dim"))
+        self.wraith_box.update_content(Group(*lines))
+
     def render_alerts(self):
         if not self.alerts:
             self.alerts_box.update_content(Text("No BUY/SELL signals yet.", style="dim"))
@@ -2148,9 +2239,9 @@ class WatchtowerApp(App):
         lines = list(self.events)[:EVENT_ROWS]
         txt = Text()
         for line in reversed(lines):
-            if "ALERT[STRONG" in line:
+            if "ALERT[STRONG" in line or "WRAITH[STRONG]" in line:
                 txt.append(line + "\n", style="bold red")
-            elif "ALERT[INFO" in line:
+            elif "ALERT[INFO" in line or "WRAITH[INFO]" in line:
                 txt.append(line + "\n", style="yellow")
             elif "IMPORTANT" in line:
                 txt.append(line + "\n", style="bold yellow")
