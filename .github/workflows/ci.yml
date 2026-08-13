@@ -1,0 +1,26 @@
+name: WATCHTOWER CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run bridge tests
+        run: python -m unittest -v test_wraith_bridge.py
+      - name: Compile and construct application
+        run: |
+          python -m py_compile watchtower.py wraith_bridge.py
+          python -c "from watchtower import WatchtowerApp; WatchtowerApp()"
