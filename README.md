@@ -53,6 +53,9 @@ It is a market awareness system designed to:
 
 ## Installation
 
+For platform-specific installation, diagnostics, standalone use, WRAITH integration, and the
+deployment acceptance checklist, see **[GETTING_STARTED.md](GETTING_STARTED.md)**.
+
 ### 1. Clone the repo
 
 ```bash
@@ -180,6 +183,11 @@ You may want to configure:
 * RSI / volatility thresholds
 * LLM model + timing
 * exchange settings
+
+Host-specific environment settings:
+
+* `WATCHTOWER_OLLAMA_HOST` — optional Ollama endpoint; defaults to `http://127.0.0.1:11434`
+* `WATCHTOWER_WRAITH_STATUS` — optional path to a WRAITH Phase 7–10 snapshot
 
 ---
 

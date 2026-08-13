@@ -25,6 +25,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Footer, Static, Input, RichLog
 
 from wraith_bridge import WraithSnapshotReader, WraithStatusView
+from watchtower_settings import RuntimeSettings
 
 
 # ==========================
@@ -39,7 +40,6 @@ UPDATE_UI_EVERY_SEC = 1.0
 REST_POLL_EVERY_SEC = 6.0
 WS_RECONNECT_SEC = 3.0
 WRAITH_POLL_EVERY_SEC = 5.0
-WRAITH_STATUS_PATH = os.environ.get("WATCHTOWER_WRAITH_STATUS", "").strip()
 
 # Ranking stability
 SORT_RECALC_SEC = 3.0
@@ -58,7 +58,6 @@ WARMSTART_TIMEFRAME = "1m"
 WARMSTART_CANDLES = 120  # ~2 hours
 
 # Ollama
-OLLAMA_HOST = "http://127.0.0.1:11434"
 LLM_HEARTBEAT_MODEL = "openhermes:v2.5"
 LLM_ACTION_MODEL = "qwen2.5:14b"
 HUSKI_MODEL = "openhermes:v2.5"
@@ -735,11 +734,12 @@ class WatchtowerApp(App):
     paused = reactive(False)
     focus_symbol: reactive[Optional[str]] = reactive(None)
 
-    def __init__(self):
+    def __init__(self, settings: Optional[RuntimeSettings] = None):
         super().__init__()
+        self.settings = settings or RuntimeSettings.from_env(os.environ)
         self.feed = KrakenFeed(WATCHLIST)
-        self.ollama = OllamaClient(OLLAMA_HOST)
-        self.wraith_reader = WraithSnapshotReader(WRAITH_STATUS_PATH)
+        self.ollama = OllamaClient(self.settings.ollama_host)
+        self.wraith_reader = WraithSnapshotReader(self.settings.wraith_status_path)
         self.wraith_status: WraithStatusView = self.wraith_reader.read()
         self._last_wraith_fingerprint = ""
 
@@ -2476,5 +2476,11 @@ class WatchtowerApp(App):
             self.push_event_sync(f"WARN: AI buys failed: {type(e).__name__} {e}")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Run WATCHTOWER using settings from the current environment."""
+
     WatchtowerApp().run()
+
+
+if __name__ == "__main__":
+    main()

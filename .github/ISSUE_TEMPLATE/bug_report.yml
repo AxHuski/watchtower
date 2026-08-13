@@ -1,0 +1,38 @@
+name: Bug report
+description: Report reproducible WATCHTOWER behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include credentials, private snapshots, or sensitive host information.
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and Python version
+      placeholder: Windows 11, Python 3.12.4
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or release
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and reproduction steps
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Redacted doctor output
+      description: Paste `python scripts/doctor.py` output after removing sensitive paths.
