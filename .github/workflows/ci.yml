@@ -10,17 +10,38 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -e .
+      - name: Check installed dependency compatibility
+        run: python -m pip check
+      - name: Run tests
+        run: python -m unittest discover -p "test_*.py" -v
+      - name: Run deployment doctor
+        run: python scripts/doctor.py --json
+      - name: Compile and construct application
+        run: |
+          python -m py_compile watchtower.py watchtower_settings.py wraith_bridge.py scripts/doctor.py scripts/run.py
+          python -c "from watchtower import WatchtowerApp; WatchtowerApp()"
+
+  quality:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
-      - name: Run bridge tests
-        run: python -m unittest -v test_wraith_bridge.py
-      - name: Compile and construct application
-        run: |
-          python -m py_compile watchtower.py wraith_bridge.py
-          python -c "from watchtower import WatchtowerApp; WatchtowerApp()"
+      - name: Install pinned quality tools
+        run: python -m pip install ruff==0.16.2
+      - name: Critical static checks
+        run: ruff check .

@@ -84,6 +84,36 @@ class WraithSnapshotReaderTests(unittest.TestCase):
         self.assertEqual(view.status, "not_configured")
         self.assertEqual(view.severity, "INFO")
 
+    def test_missing_snapshot_fails_closed_without_crashing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "missing.json"
+            view = WraithSnapshotReader(str(path)).read(NOW)
+
+        self.assertEqual(view.status, "snapshot_missing")
+        self.assertEqual(view.severity, "STRONG")
+
+    def test_malformed_json_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "snapshot.json"
+            path.write_text("{not-json", encoding="utf-8")
+            view = WraithSnapshotReader(str(path)).read(NOW)
+
+        self.assertEqual(view.status, "snapshot_invalid")
+        self.assertIn("JSONDecodeError", view.reason)
+
+    def test_unsupported_schema_is_rejected(self) -> None:
+        payload = _snapshot()
+        del payload["snapshot_hash"]
+        payload["schema_version"] = 2
+        payload["snapshot_hash"] = _hash(payload)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "snapshot.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            view = WraithSnapshotReader(str(path)).read(NOW)
+
+        self.assertEqual(view.status, "snapshot_invalid")
+        self.assertIn("unsupported", view.reason)
+
     def test_valid_blocked_snapshot_is_renderable(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "snapshot.json"
@@ -157,6 +187,30 @@ class WraithSnapshotReaderTests(unittest.TestCase):
 
         self.assertEqual(view.status, "snapshot_invalid")
         self.assertIn("hash verification", view.reason)
+
+    def test_reader_never_modifies_the_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "snapshot.json"
+            original = json.dumps(_snapshot(), indent=2).encode("utf-8")
+            path.write_bytes(original)
+
+            WraithSnapshotReader(str(path)).read(NOW)
+
+            self.assertEqual(path.read_bytes(), original)
+
+    def test_future_snapshot_is_rejected(self) -> None:
+        payload = _snapshot()
+        del payload["snapshot_hash"]
+        payload["generated_at"] = (NOW + timedelta(minutes=1)).isoformat()
+        payload["expires_at"] = (NOW + timedelta(minutes=21)).isoformat()
+        payload["snapshot_hash"] = _hash(payload)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "snapshot.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            view = WraithSnapshotReader(str(path)).read(NOW)
+
+        self.assertEqual(view.status, "snapshot_invalid")
+        self.assertIn("future", view.reason)
 
     def test_unsafe_capability_claim_is_rejected_even_with_valid_hash(self) -> None:
         payload = _snapshot()

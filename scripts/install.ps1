@@ -23,12 +23,14 @@ if (-not (Test-Path -LiteralPath $VenvPython)) {
 }
 
 & $VenvPython -m pip install --upgrade pip
-& $VenvPython -m pip install --requirement (Join-Path $ProjectRoot "requirements.txt")
+& $VenvPython -m pip install --editable $ProjectRoot
 
 Push-Location $ProjectRoot
 try {
-    & $VenvPython -m unittest -v test_wraith_bridge.py
-    & $VenvPython -m py_compile watchtower.py wraith_bridge.py
+    & $VenvPython -m pip check
+    & $VenvPython -m unittest discover -p "test_*.py" -v
+    & $VenvPython scripts\doctor.py --json
+    & $VenvPython -m py_compile watchtower.py watchtower_settings.py wraith_bridge.py scripts\doctor.py scripts\run.py
     & $VenvPython -c "from watchtower import WatchtowerApp; WatchtowerApp()"
 } finally {
     Pop-Location

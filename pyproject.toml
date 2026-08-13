@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "watchtower-terminal"
+version = "0.1.0"
+description = "Terminal-native Kraken market monitor with optional local Ollama and WRAITH status integration"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+dependencies = [
+  "aiohttp>=3.9,<4",
+  "ccxt>=4,<5",
+  "rich>=13.7,<15",
+  "textual>=0.58,<7",
+]
+
+[project.scripts]
+watchtower = "watchtower:main"
+
+[tool.setuptools]
+py-modules = ["watchtower", "watchtower_settings", "wraith_bridge"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
